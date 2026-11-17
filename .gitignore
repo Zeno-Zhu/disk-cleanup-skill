@@ -1,0 +1,15 @@
+# 运行产物与临时文件
+**/__pycache__/
+*.py[cod]
+*.log
+*.tmp
+*.bak
+*.old
+
+# 脚本按需在桌面重建的执行器，不属于 skill 本体
+Clean-*.bat
+
+# 系统杂项
+.DS_Store
+Thumbs.db
+desktop.ini
