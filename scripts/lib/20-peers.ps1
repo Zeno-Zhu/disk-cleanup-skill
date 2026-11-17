@@ -67,48 +67,6 @@ function Test-AgentSandbox {
     return $false
 }
 
-# Total size of every session's modify_backup - the number that decides whether
-# a sweep actually helped or merely moved the bytes into a snapshot.
-function Get-ModifyBackupMB {
-    $sum = 0.0
-    foreach ($h in (Get-WbHomes)) {
-        $s = Join-Path $h 'workspace\sessions'
-        if (-not (Test-Path -LiteralPath $s)) { continue }
-        foreach ($x in @(Get-ChildItem -LiteralPath $s -Directory -ErrorAction SilentlyContinue)) {
-            $mb = Join-Path $x.FullName 'modify_backup'
-            if (Test-Path -LiteralPath $mb) {
-                $sum += (Get-ChildItem -LiteralPath $mb -Recurse -Force -File -ErrorAction SilentlyContinue |
-                    Measure-Object Length -Sum).Sum
-            }
-        }
-    }
-    return [math]::Round($sum / 1MB, 0)
-}
-
-# The only exit from the jail: hand the job to Task Scheduler, which starts a
-# process with no agent in its parent chain.
-function Invoke-PeerViaTask {
-    $tn = 'DiskCleanup-PeerOnce'
-    $tr = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File "' + $ScriptPath + '" -Mode peer -Drive ' + $Drive.TrimEnd(':') + ' -Yes'
-    if ($IncludePeerEnv) { $tr += ' -IncludePeerEnv' }
-    & schtasks /Delete /TN $tn /F 2>$null | Out-Null
-    $st = (Get-Date).AddMinutes(1).ToString('HH:mm')
-    try {
-        $r = & schtasks /Create /TN $tn /SC ONCE /ST $st /TR $tr /F 2>&1
-        if ($LASTEXITCODE -ne 0) { throw ($r -join ' ') }
-        & schtasks /Run /TN $tn 2>&1 | Out-Null
-        Write-Output ("  dispatched to Task Scheduler: {0} (fires {1}, outside every agent)" -f $tn, $st)
-        return $true
-    } catch {
-        # On this host schtasks.exe sits on the security program blacklist, so the
-        # scheduler route is unavailable - the desktop launcher is the only door.
-        Write-Output '  task dispatch unavailable (schtasks blocked on this host)'
-        $bat = New-PeerLauncher
-        if ($bat) { Write-Output ("  use the desktop launcher instead: {0}" -f $bat) }
-        return $false
-    }
-}
-
 # Double-click launcher that runs the peer sweep with no agent involved.
 # NOTE: never build these lines with 'a' + $var + 'b' - PS 5.1 mangles the
 # concatenation inside an array literal and the command line ends up split over

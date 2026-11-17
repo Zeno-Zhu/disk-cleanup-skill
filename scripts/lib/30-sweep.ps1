@@ -29,6 +29,9 @@ function Show-Status {
     if ([string]::IsNullOrEmpty($thr)) { $thr = 'unset (default 20, this host 50)' }
     Write-Output ("safe-delete bulk threshold: {0}" -f $thr)
     Write-Output ("workbuddy running: {0}" -f (Test-WbRunning))
+    $sm = Get-SnapshotMode
+    Write-Output ("snapshot mode: {0}{1}" -f $sm, $(if ($sm -eq 'full') { '  (in-session delete = copy, use the bat)' } else { '  (in-session delete is real)' }))
+    Write-Output ("modify_backup total: {0:N0} MB" -f (Get-ModifyBackupMB))
     Write-Output '  peers:'
     foreach ($pk in @('workbuddy', 'doubao', 'doubaowork', 'clash')) {
         $st = 'closed'
@@ -115,6 +118,8 @@ function Invoke-Peer {
 
     if (-not $Yes) {
         Write-Output ("DRY-RUN peer sweep (add -Yes to execute): free {0} GB" -f (Get-FreeGB $Drive))
+        $smp = Get-SnapshotMode
+        Write-Output ("  snapshot mode: {0}{1}" -f $smp, $(if ($smp -eq 'full') { '  -> in-session delete would be COPIED, use the bat' } else { '  -> in-session delete is real' }))
         foreach ($k in $groups.Keys) {
             $state = 'ready'
             if ($running[$k]) { $state = 'BLOCKED (running)' }
@@ -128,14 +133,19 @@ function Invoke-Peer {
         return
     }
 
-    # Live deletion from inside an agent is net-negative for ANY target, not just
-    # for the agent's own files. Block it and route the job one layer up.
-    if (Test-AgentSandbox) {
+    # Live deletion from inside an agent is net-negative while the snapshot is
+    # in `full` mode: each delete is copied back into modify_backup at full size.
+    # When the host has been switched to `index` (paths only, no content) the
+    # copy stops and an in-session sweep is a real win - measured on this host:
+    # 249.5 MB deleted, free +227 MB, zero copies. Probe the mode, do not assume.
+    $inSandbox = Test-AgentSandbox
+    $snap = 'off'
+    if ($inSandbox) { $snap = Get-SnapshotMode }
+    if ($inSandbox -and $snap -eq 'full' -and (-not $Force)) {
         Write-Output ("peer sweep REFUSED (in-session): free {0} GB, modify_backup {1:N0} MB" -f `
                 (Get-FreeGB $Drive), (Get-ModifyBackupMB))
-        Write-Output '  this shell descends from sandbox-cli: each delete is snapshotted back into'
-        Write-Output '  modify_backup at full size. Measured 2026-11-17: 2.46 GB deleted, free space'
-        Write-Output '  went DOWN by 2.46 GB. Nothing below this line can beat that.'
+        Write-Output '  snapshot mode is `full`: each delete is copied back into modify_backup at full size'
+        Write-Output '  (measured 2.46 GB deleted -> free space DOWN by 2.46 GB). Nothing here can beat that.'
         if ($ViaTask) { [void](Invoke-PeerViaTask) }
         else {
             Write-Output '  run it outside the agent instead:'
@@ -144,6 +154,10 @@ function Invoke-Peer {
             Write-Output ("    or: -Mode peer -Yes -ViaTask   (hands it to Task Scheduler)")
         }
         return
+    }
+    if ($inSandbox -and $snap -ne 'full') {
+        Write-Output ("in-session allowed: snapshot mode = {0} (no file copies)" -f $snap)
+        Write-Output '  note: undo is unavailable in this mode - the journal keeps paths, not content.'
     }
 
     $total = Get-FreeGB $Drive

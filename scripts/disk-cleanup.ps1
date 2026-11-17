@@ -74,7 +74,7 @@ $EmptySrc = Join-Path $env:TEMP '_dc_empty'
 # the rest only compose them. Every module is plain function definitions, so a
 # missing one shows up as a command-not-found at dispatch, not at load time.
 $LibDir = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'lib'
-foreach ($m in @('00-common', '10-targets-workbuddy', '20-peers',
+foreach ($m in @('00-common', '10-targets-workbuddy', '20-peers', '25-snapshot',
                  '50-big', '60-scan-rest', '30-sweep', '40-preflight')) {
     $mp = Join-Path $LibDir ($m + '.ps1')
     if (-not (Test-Path -LiteralPath $mp)) { throw ("missing module: " + $mp) }

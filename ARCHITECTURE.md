@@ -15,7 +15,8 @@ disk-cleanup/
     └── lib/
         ├── 00-common.ps1         测量、守卫、robocopy/删除原语、日志
         ├── 10-targets-workbuddy.ps1  wb 实例发现 + Clash / 已知缓存 / 应用缓存
-        ├── 20-peers.ps1          peer 注册表 + 运行态门禁 + 沙箱检测 + 豆包目标
+        ├── 20-peers.ps1          peer 注册表 + 运行态门禁 + 豆包目标
+        ├── 25-snapshot.ps1       快照模式探测（full / index / off）+ 操作日志判据
         ├── 50-big.ps1            大文件猎杀（有界深度）
         ├── 60-scan-rest.ps1      scan / clean / wipe / auto / repair / schedule
         ├── 30-sweep.ps1          status / rescue / hot / peer
@@ -52,12 +53,18 @@ disk-cleanup/
 ### 2. 快照门禁（整个脚本）
 
 `Test-AgentSandbox` 沿父进程链找 `sandbox-cli` / `sandbox-center` /
-`WorkBuddy.exe` / `Doubao.exe` / `DoubaoWork.exe`。命中即判定"我在 jail 里"，
-`-Mode peer` 直接拒绝并改派桌面 bat。
+`WorkBuddy.exe` / `Doubao.exe` / `DoubaoWork.exe`。命中只说明"我在 jail 里"，
+**还要再看 `Get-SnapshotMode`**：
 
-例外：`preflight` 第 2/3 步是"挂起自己、清别人"，不整体退出。
-理由是那两步删的是自己的目录，无论如何都要挂起；而第 5 步（豆包）在同一轮有意义。
-两者叠加时净收益仍可能为负，所以 `preflight` 也会报快照增量。
+| 模式 | 判据 | 会话内删除 |
+|---|---|---|
+| `full` | `modify_backup` 有文件内容 | 拒绝，改派 bat |
+| `index` | 只有 `.modify_backup_meta`（路径索引） | 放行，提示撤销失效 |
+| `off` | 两个都没有 | 放行 |
+
+判据的第二道保险是 `size_journal.log`：`full` 模式下每次删除都写 `.d.` 行，
+切到 `index` 后 `.d.` 停止写入而 `.m.`（修改）照写。只看目录大小会被
+「删了又被清空」的假象骗过，看日志才准。
 
 ## 四、现象 → 查哪里
 

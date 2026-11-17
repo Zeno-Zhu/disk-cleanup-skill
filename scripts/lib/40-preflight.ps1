@@ -85,19 +85,26 @@ function Invoke-Preflight {
     $clash = Get-ClashTargets
     $wbLive = Test-WbRunning
 
-    # HARD CONSTRAINT above: in-process deletes on WorkBuddy are net zero or worse.
+    # In-session deletes are net zero or worse ONLY while the snapshot is in
+    # `full` mode. With the snapshot switched to `index` (paths only, no copies)
+    # a live WorkBuddy no longer blocks its own steps - probe, do not assume.
+    $snapMode = 'off'
+    if (Test-AgentSandbox) { $snapMode = Get-SnapshotMode }
+    $wbBlocked = $wbLive -and ($snapMode -eq 'full') -and (-not $Force)
+
     # A live WorkBuddy therefore blocks ONLY the workbuddy step - it must not abort
-    # the whole sweep, because the other clients on this box are closed and their
-    # 3.4 GB of logs are perfectly removable right now. Blocking one peer and
-    # cleaning the rest is the entire point of the cross-agent model.
+    # the whole sweep, because the other clients on this box may be closed and
+    # their junk is perfectly removable right now. Blocking one peer and cleaning
+    # the rest is the entire point of the cross-agent model.
     $bat = ''
-    if ($wbLive) { $bat = New-PreflightLauncher }
+    if ($wbBlocked) { $bat = New-PreflightLauncher }
 
     if (-not $Yes) {
         Write-Output ("preflight DRY-RUN (add -Yes to execute): free {0} GB" -f $start)
+        Write-Output ("  snapshot mode: {0}  (wb step {1})" -f $snapMode, $(if ($wbBlocked) { 'HELD' } else { 'runnable' }))
         Write-Output ("  1 recycle bin")
-        Write-Output ("  2 sandbox + snapshots  {0} path(s){1}" -f @($sandbox).Count, $(if ($wbLive) { '  BLOCKED (workbuddy running)' } else { '' }))
-        Write-Output ("  3 wb logs (blind)      {0} root(s), contents only{1}" -f @($logs).Count, $(if ($wbLive) { '  BLOCKED' } else { '' }))
+        Write-Output ("  2 sandbox + snapshots  {0} path(s){1}" -f @($sandbox).Count, $(if ($wbBlocked) { '  BLOCKED (workbuddy running, full snapshot)' } else { '' }))
+        Write-Output ("  3 wb logs (blind)      {0} root(s), contents only{1}" -f @($logs).Count, $(if ($wbBlocked) { '  BLOCKED' } else { '' }))
         Write-Output ("  4 clash cache          {0} path(s)" -f @($clash).Count)
         foreach ($pk in @('doubao', 'doubaowork')) {
             $st = 'ready'
@@ -109,6 +116,7 @@ function Invoke-Preflight {
     }
 
     $mark = $start
+    $mbBefore = Get-ModifyBackupMB
 
     # 1. recycle bin first: cheapest GB on a full disk, and the place where a
     #    previous failed cleanup is usually still sitting.
@@ -118,7 +126,7 @@ function Invoke-Preflight {
     $mark = $now
 
     # 2. sandbox workspaces + modify_backup snapshots (workbuddy only)
-    if ($wbLive -and (-not $Force)) {
+    if ($wbBlocked) {
         Write-Output ("  {0}  sandbox+snap    HELD - workbuddy running  +0 GB" -f '[2/6]')
     } else {
         $n = 0
@@ -132,7 +140,7 @@ function Invoke-Preflight {
     }
 
     # 3. wb logs, blind. Keep the 'logs' shell so the app has somewhere to write.
-    if ($wbLive -and (-not $Force)) {
+    if ($wbBlocked) {
         Write-Output ("  {0}  wb logs         HELD - workbuddy running  +0 GB" -f '[3/6]')
     } else {
         $n = 0
@@ -185,7 +193,12 @@ function Invoke-Preflight {
     Write-Output ("  {0}  recycle bin     {1,3} folder(s)   +{2} GB" -f '[6/6]', $r2, [math]::Round($now - $mark, 2))
 
     Write-Output ("preflight done: free {0} -> {1} GB  (+{2} GB)" -f $start, $now, [math]::Round($now - $start, 2))
-    if ($wbLive -and (-not $Force)) {
+    $mbDelta = (Get-ModifyBackupMB) - $mbBefore
+    if ($mbDelta -gt 50) {
+        Write-Output ("  WARNING snapshot grew {0:N0} MB during this pass (mode {1})" -f $mbDelta, $snapMode)
+        Write-Output '  the bytes moved into a backup instead of off the disk.'
+    }
+    if ($wbBlocked) {
         Write-Output 'workbuddy steps were HELD: each delete would be snapshotted back at full size.'
         if ($bat) { Write-Output ("  close WorkBuddy, then double-click: {0}" -f $bat) }
         Write-Output '  everything else on this box was cleaned in the same pass.'

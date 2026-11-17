@@ -251,13 +251,39 @@ Windsurf、飞书、腾讯系、百度网盘、360。
 所以：**只要目标不是本会话自建的文件，删多少就备份多少**。这跟"是不是自己的目录"无关——
 比 2026-11-05 那条结论（"只有 wb 目录负收益"）严格得多。
 
-### 出路
+### 第三轮：把快照切到 index 之后（同日晚些时候）
 
-清理必须由**不属于任何 agent** 的进程发起：
+机制被改成"只记路径、不复制内容"后重测，结论反转：
+
+| 测试 | 删除量 | free 变化 | modify_backup |
+|---|---|---|---|
+| `gecko_cache\<hash>` | 230.8 MB | +224 MB | 0 |
+| `sdk_storage\log` 内容 | 18.7 MB | +18 MB | 0 |
+| 合计 | 249.5 MB | 23.398 → 23.625 GB | 0 |
+
+判据不只看目录大小：`size_journal.log` 的 `.d.` 删除记录停在切换时刻，
+之后的新删除一条都没记（6316 条全是切换前的）。
+
+代价：只留路径不留内容，**撤销失效**。
+
+### 三种模式与判据
+
+| 模式 | 判据 | 会话内删除 |
+|---|---|---|
+| `full` | `modify_backup` 有文件内容 | 1:1 复制，禁删 |
+| `index` | 只有 `.modify_backup_meta`（每条约 200 B 路径） | 真实释放，可删 |
+| `off` | 两个都没有或为空 | 可删 |
+
+`-Mode status` 会打印当前模式，`Get-SnapshotMode` 是唯一判据来源。
+
+### 仍然有效的兜底
+
+`full` 模式下清理必须由**不属于任何 agent** 的进程发起：
 
 - 桌面 `Clean-All-Agents-Junk.bat` ← 唯一可用（explorer 启动，进程链无 `sandbox-cli`）
-- `schtasks` 计划任务 ← **本机不可用**，`schtasks.exe` 在安全策略的程序黑名单里
+- `schtasks` 计划任务 ← **本机不可用**，在安全策略的程序黑名单里
 - 换一个 agent（豆包）来清 ← 不解决，豆包有同构的沙箱与 `hot_fix` / `repair` 机制
 
 脚本用父进程链判断自己是否在 jail 里（`sandbox-cli` / `sandbox-center` /
-`WorkBuddy.exe` / `Doubao.exe` / `DoubaoWork.exe`），在 jail 内直接拒绝并改派 bat。
+`WorkBuddy.exe` / `Doubao.exe` / `DoubaoWork.exe`），再按 `Get-SnapshotMode` 的结果
+决定放行还是改派 bat。
