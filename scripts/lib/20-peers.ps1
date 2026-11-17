@@ -185,6 +185,17 @@ function Get-DoubaoPeerTargets([string]$app, [switch]$IncludeEnv) {
     if ($IncludeEnv) { $list += @(Get-VersionedLeftovers "$root\hot_fix" 1) }
     # Electron profile shells (Cache / Code Cache / Service Worker / GPUCache ...)
     $list += @(Get-PeerProfileCaches $root)
+    # Root-level caches that sit outside every profile, so Get-PeerProfileCaches
+    # never sees them. Verified on this host: extensions_crx_cache, GrShaderCache,
+    # ShaderCache. Low value individually but they grow back after each update.
+    foreach ($n in @('extensions_crx_cache', 'component_crx_cache', 'GrShaderCache',
+            'ShaderCache', 'GraphiteDawnCache', 'BrowserMetrics')) {
+        $p = Join-Path $root $n
+        if (Test-Path -LiteralPath $p) { $list += $p }
+    }
+    # repair\cache holds past repair executables (one per repair run).
+    $rc = Join-Path $root 'repair\cache'
+    if (Test-Path -LiteralPath $rc) { $list += $rc }
 
     return (Get-TrimmedTargets ($list | Where-Object { Test-PeerPathSafe $_ }))
 }
