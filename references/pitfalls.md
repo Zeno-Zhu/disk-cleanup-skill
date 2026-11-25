@@ -34,6 +34,27 @@
 - 该文件位于 `%USERPROFILE%\.workbuddy\workspace\sessions\<session-id>\`。
 - 实测增长速度：约 **24 MB/分钟（≈1.4 GB/小时 ≈ 34 GB/天）**，且集中在有工具调用的会话。
 
+### 关闭快照（`sandbox.fileBackup` 开关，2026-11-25 逆向确认）
+
+持久化总开关在用户配置 `<wb-home>\settings.json` 的 `sandbox.fileBackup` 下。schema 承认这三个键，程序回写时保留并规范化（不会被当未知键剥离，重启不重置）：
+
+| 键 | 类型 | 默认 | 合法区间 | 作用 |
+|---|---|---|---|---|
+| `enabled` | boolean | 缺省=开 | `true`/`false` | 只有显式 `false` 才关闭；缺省或 `true` 均为开 |
+| `maxSizeMB` | number | 3000 | 1000–1000000 | 单会话备份上限（MB） |
+| `modifyBackupThresholdMB` | number | 100 | 0–1000000 | 触发快照的改动阈值（MB） |
+
+```json
+"sandbox": { "...": "...", "fileBackup": { "enabled": false } }
+```
+
+- **双实例都要改**：本机第二个账号实例由 `.workbuddy-2\launch-ops.cmd` 以 `WORKBUDDY_CONFIG_DIR=%USERPROFILE%\.workbuddy-2` 拉起，配置在 `.workbuddy-2\settings.json`；两份并行、互不覆盖，漏改第二份它仍会在那边生成 `modify_backup`。
+- **机制拆不掉**：备份逻辑编译进程序内置文件安全能力，没有卸载模块的开关；`enabled:false` 只让 sandbox-center 不再生成新快照，**不清理已有历史**（历史快照仍按本 skill 流程手动/脚本清）。
+- **无图形入口**：设置页没有对应开关，只能手改 JSON。务必在程序退出时改，改完重启 WorkBuddy 生效；改前先备份 `settings.json`。
+- 与 `excluded_backup_roots.json` 是两套：后者是"快照时跳过哪些根"的名单，中心侧每会话重置为 104 条、手改不持久；前者才是持久化总开关。
+- 代价：关闭后沙箱内工具改/删文件不再留可回滚快照，误删无法从 `modify_backup` 恢复。
+- 回滚：删掉 `fileBackup` 块（或还原改前的 `.bak`）即恢复默认开启。
+
 ### 删除即快照（WorkBuddy 进程运行中）
 
 两组对照，同一台机器、同一天：
