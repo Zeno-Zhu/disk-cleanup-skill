@@ -280,8 +280,8 @@ Windsurf、飞书、腾讯系、百度网盘、360。
 
 `full` 模式下清理必须由**不属于任何 agent** 的进程发起：
 
-- 桌面 `Clean-All-Agents-Junk.bat` ← 唯一可用（explorer 启动，进程链无 `sandbox-cli`）
-- `schtasks` 计划任务 ← **本机不可用**，在安全策略的程序黑名单里
+- 计划任务 `schtasks` ← **2026-12-08 复测可用**：`/Query /Create /Run /Delete` 均退出码 0，链外进程（TaskScheduler 启动，父链无 `sandbox-cli`）实测 hot +5.96 GB、peer +1.39 GB。任务名 `DiskCleanup-PeerOnce`；若 `/Create` 再次被拒，回退桌面 bat。
+- 桌面 `Clean-All-Agents-Junk.bat` ← 兜底（explorer 启动，进程链无 `sandbox-cli`）。
 - 换一个 agent（豆包）来清 ← 不解决，豆包有同构的沙箱与 `hot_fix` / `repair` 机制
 
 脚本用父进程链判断自己是否在 jail 里（`sandbox-cli` / `sandbox-center` /

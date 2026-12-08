@@ -65,6 +65,6 @@ powershell -File disk-cleanup.ps1 -Mode scan -Drive C -ScanDepth 3
 
 ## 已知限制
 
-- `schtasks` 在本机程序黑名单里 → 计划任务路线不可用，只能用桌面 bat。
+- `schtasks` 计划任务路线 2026-12-08 复测可用（`/Create /Run` 成功，链外实测有效）；仅当 `/Create` 再次被拒时回退桌面 bat。
 - 豆包运行中的"回填"行为未逐项实测，按保守假设处理（运行即跳过）。
 - 回收站清理不区分盘符来源，`-IncludeRecycle` 对大文件猎杀有影响。

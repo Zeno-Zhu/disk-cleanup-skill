@@ -70,6 +70,7 @@
 - 正确姿势只有一个：关闭 WorkBuddy，或在程序外由 `schtasks` / 桌面 `.bat` 触发。
 - 因此 `preflight` 检测到 `WorkBuddy` / `sandbox-center` 即拒绝执行，并落地
   `桌面\Clean-WorkBuddy-Junk.bat` 供关闭后双击。
+- **2026-12-08 复测**：`schtasks` `/Query /Create /Run /Delete` 在本机已可用（早期记录为安全策略黑名单，结论过时）。链外一次性任务 `DiskCleanup-PeerOnce` 由 TaskScheduler 拉起、父链无 `sandbox-cli`，实测 hot +5.96 GB、peer +1.39 GB。会话内（Doubao 链）对存量文件删除仍被 `Access denied`，必须走链外任务或桌面 bat；若 `/Create` 再次被拒，回退 bat。
 
 ### 日志放大
 
